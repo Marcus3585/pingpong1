@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 乒乓球：國安法必殺技版</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+            user-select: none;
+        }
+        #game-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        #scoreboard {
+            display: flex;
+            justify-content: center;
+            gap: 60px;
+            padding-top: 15px;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        .score-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(0,0,0,0.3);
+            padding: 10px 30px;
+            border-radius: 10px;
+        }
+        .score-label {
+            font-size: 1.2rem;
+            opacity: 0.8;
+            margin-bottom: 5px;
+            color: #4ade80;
+        }
+        .main-score {
+            font-size: 5rem;
+            font-weight: bold;
+            line-height: 1;
+        }
+        
+        /* 必殺技能量條 */
+        #power-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            text-align: left;
+            pointer-events: auto;
+        }
+        .power-title {
+            color: #ffff00;
+            font-weight: bold;
+            margin-bottom: 5px;
+            text-shadow: 0 0 5px orange;
+        }
+        .power-bar {
+            display: flex;
+            gap: 5px;
+        }
+        .power-slot {
+            width: 30px;
+            height: 15px;
+            background: #333;
+            border: 2px solid #555;
+            transform: skewX(-20deg);
+            transition: all 0.3s;
+        }
+        .power-slot.filled {
+            background: #ffff00;
+            box-shadow: 0 0 10px #ffff00;
+            border-color: #ffff00;
+        }
+
+        #message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 30px 50px;
+            border-radius: 15px;
+            text-align: center;
+            pointer-events: auto;
+            border: 2px solid #4ade80;
+            box-shadow: 0 0 20px rgba(74, 222, 128, 0.3);
+            z-index: 10;
+        }
+        #status-msg {
+            position: absolute;
+            top: 35%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffff00;
+            font-size: 2.5rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0,0,0,0.8);
+            opacity: 0;
+            transition: opacity 0.2s;
+            white-space: pre-line;
+            text-align: center;
+            width: 100%;
+            pointer-events: none;
+        }
+        
+        /* 全螢幕答題視窗樣式 */
+        #quiz-modal {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(16, 24, 48, 0.95);
+            z-index: 20;
+            pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+        }
+        #quiz-content {
+            width: 80%;
+            max-width: 900px;
+            text-align: center;
+        }
+        #quiz-question {
+            font-size: 2.8rem;
+            margin-bottom: 50px;
+            font-weight: bold;
+            line-height: 1.4;
+            color: #fff;
+            text-shadow: 0 0 10px #00d2ff;
+        }
+        #quiz-options {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+        .quiz-option {
+            position: relative; /* For progress bar */
+            padding: 40px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 2rem;
+            text-align: center;
+            font-weight: bold;
+            overflow: hidden;
+        }
+        .quiz-option.hover {
+            background: rgba(0, 210, 255, 0.3);
+            border-color: #00d2ff;
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(0, 210, 255, 0.5);
+        }
+        .quiz-option.confirming {
+            background: rgba(255, 255, 0, 0.3);
+            border-color: #ffff00;
+        }
+        .quiz-option.selected {
+            background: #ffff00;
+            color: black;
+            border-color: #ff0000;
+        }
+        /* 確認進度條 */
+        .confirm-progress {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 100%;
+            width: 0%;
+            background: rgba(255, 255, 0, 0.5);
+            transition: width 0.1s linear;
+            z-index: -1;
+        }
+
+        .quiz-title {
+            color: #00d2ff;
+            font-size: 1.8rem;
+            margin-bottom: 30px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+        
+        #pinch-hint {
+            position: absolute;
+            bottom: 50px;
+            width: 100%;
+            text-align: center;
+            font-size: 1.8rem;
+            color: #ffff00;
+            animation: pulse 1s infinite;
+            text-shadow: 0 0 10px black;
+        }
+        @keyframes pulse { 0% { opacity: 0.6; } 100% { opacity: 1; } }
+
+        h1 { margin: 0 0 10px 0; color: #4ade80; }
+        p { margin: 10px 0 20px 0; font-size: 1.1rem; }
+        button.action-btn {
+            background: #4ade80;
+            color: #000;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.1s;
+            margin-top: 10px;
+        }
+        button.action-btn:disabled {
+            background: #555;
+            color: #888;
+            cursor: not-allowed;
+            transform: none;
+        }
+        button.action-btn:hover:not(:disabled) {
+            transform: scale(1.05);
+            background: #22c55e;
+        }
+
+        #camera-preview {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 200px;
+            height: 150px;
+            border: 2px solid #4ade80;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #000;
+            z-index: 5;
+            transform: scaleX(-1);
+            pointer-events: auto;
+        }
+        #input-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        #camera-loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scaleX(-1);
+            color: white;
+            font-size: 0.9rem;
+            text-align: center;
+            width: 100%;
+        }
+        
+        #hand-tracker {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 40px;
+            height: 40px;
+            background-color: rgba(255, 255, 0, 0.6);
+            border: 4px solid #fff;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+            z-index: 50;
+            pointer-events: none;
+            box-shadow: 0 0 15px yellow;
+            transition: background-color 0.1s, transform 0.1s;
+        }
+        
+        #tracking-status {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            border: 1px solid #555;
+        }
+        .status-ok { color: #4ade80; }
+        .status-err { color: #ff4444; }
+        
+        #mode-indicator {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #00d2ff;
+            text-shadow: 0 0 5px #00d2ff;
+        }
+
+        #super-shot-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0,0,0,0.6);
+            z-index: 30;
+            pointer-events: none;
+        }
+        
+        #super-shot-text {
+            font-size: 5rem;
+            font-weight: 900;
+            color: #ffff00;
+            text-transform: uppercase;
+            text-shadow: 0 0 20px red, 0 0 50px orange;
+            transform: scale(0);
+            animation: popIn 0.3s forwards cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        
+        @keyframes popIn {
+            0% { transform: scale(0) rotate(-10deg); opacity: 0; }
+            70% { transform: scale(1.2) rotate(5deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+    </style>
+    <!-- 引入 Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- 引入 MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+    <div id="game-container"></div>
+
+    <div id="ui-layer">
+        <div id="super-shot-overlay">
+            <div id="super-shot-text">必殺技發動！</div>
+        </div>
+
+        <div id="power-container">
+            <div class="power-title">國安知識儲能</div>
+            <div class="power-bar">
+                <div class="power-slot" id="slot-1"></div>
+                <div class="power-slot" id="slot-2"></div>
+                <div class="power-slot" id="slot-3"></div>
+            </div>
+        </div>
+
+        <div id="mode-indicator">熱身模式</div>
+
+        <div id="hand-tracker"></div>
+
+        <div id="scoreboard">
+            <div class="score-group">
+                <div class="score-label">玩家</div>
+                <div class="main-score" id="player-score">0</div>
+            </div>
+            <div class="score-group">
+                <div class="score-label">電腦</div>
+                <div class="main-score" id="cpu-score">0</div>
+            </div>
+        </div>
+        
+        <div id="status-msg">準備...</div>
+
+        <div id="quiz-modal" style="display:none;">
+            <div id="quiz-content">
+                <div class="quiz-title">國家安全知識挑戰</div>
+                <div id="quiz-question">題目載入中...</div>
+                <div id="quiz-options"></div>
+                <div id="pinch-hint">移動手掌選擇 • 捏住手指1.5秒確認</div>
+            </div>
+        </div>
+
+        <div id="tracking-status">等待相機啟動...</div>
+
+        <div id="message-box">
+            <h1 id="msg-title">3D 乒乓球：國安法必殺技版</h1>
+            <p id="msg-content">
+                <strong>前3局為熱身模式 (不計分)</strong><br>
+                正式比賽：1局定勝負 (先得5分者勝)<br>
+                集滿3格能量，自動發動火箭必殺技！<br>
+                <strong>漏接可答題救球！</strong>
+            </p>
+            <button id="start-btn" class="action-btn">開啟相機並開始</button>
+            <div id="loading-text" style="display:none; margin-top:10px; color:#aaa; font-size:0.9rem;">正在載入 AI 模型...</div>
+        </div>
+
+        <div id="camera-preview">
+            <div id="camera-loading">相機準備中...</div>
+            <video id="input-video" playsinline></video>
+        </div>
+    </div>
+
+    <script>
+        const quizQuestions = [
+            { q: "每年的哪一天被定為「全民國家安全教育日」？", options: ["4月15日", "7月1日", "10月1日", "12月4日"], ans: 0 },
+            { q: "根據《香港國安法》，香港特別行政區直轄於哪一個機構？", options: ["外交部", "中央人民政府", "全國人民代表大會", "駐港國家安全公署"], ans: 1 },
+            { q: "維護國家主權、安全和發展利益是香港市民的什麼？", options: ["權利", "福利", "義務", "選擇"], ans: 2 },
+            { q: "「總體國家安全觀」中，以什麼為「根本」？", options: ["經濟安全", "政治安全", "人民安全", "軍事安全"], ans: 1 },
+            { q: "「總體國家安全觀」中，以什麼為「宗旨」？", options: ["政治安全", "國際安全", "人民安全", "文化安全"], ans: 2 },
+            { q: "「總體國家安全觀」包含多少個重點領域？", options: ["十個", "十六個", "五個", "二十個"], ans: 3 },
+            { q: "落實《基本法》第23條立法後所通過的法例全稱是什麼？", options: ["《維護國家安全條例》", "《香港國安法》", "《反分裂國家法》", "《國家安全條例》"], ans: 0 },
+            { q: "「總體國家安全觀」包含五大要素和多少個「統籌」？", options: ["四個統籌", "五個統籌", "六個統籌", "十個統籌"], ans: 1 },
+            { q: "香港特別行政區在中華人民共和國的法律地位是什麼？", options: ["聯邦成員", "獨立政治實體", "不可分離的部分", "託管地"], ans: 2 },
+            { q: "哪一個展覽廳是專為長期展示國家安全相關資訊而設立的？", options: ["香港歷史博物館", "國家安全展覽廳", "香港科學館", "大館"], ans: 1 }
+        ];
+
+        let scene, camera, renderer;
+        let table, net, ball, playerPaddle, cpuPaddle;
+        let audience = []; 
+        let particles = []; 
+        
+        const TABLE_WIDTH = 152.5;
+        const TABLE_LENGTH = 274;
+        const TABLE_HEIGHT = 76;
+        
+        let ballVelocity = new THREE.Vector3(0, 0, 0);
+        
+        const INITIAL_SPEED_Z = 3.8; 
+        const GRAVITY = 0.11; 
+        const BOUNCE_FACTOR = 0.85; 
+        
+        let isGameRunning = false;
+        let isServing = false;
+        let isQuizActive = false; 
+        let isSuperShotAnimating = false; 
+        let isRescueQuiz = false; 
+        
+        // 賽制變數
+        let playerScore = 0;
+        let cpuScore = 0;
+        let cpuWillMiss = false;
+        const WINNING_SCORE = 5; 
+        
+        let rallyCount = 0; 
+        let powerLevel = 0; 
+        let isSuperShotReady = false; 
+        let isSuperShotActive = false; 
+        
+        let warmUpCount = 3; 
+        let waitForHandToStart = false; 
+        
+        let targetPaddleX = 0; 
+        let targetPaddleY = 10;
+        let isPinching = false; 
+        let isPinchTriggered = false; 
+        
+        // 答題確認變數
+        let pinchDuration = 0;
+        const PINCH_CONFIRM_TIME = 1.5; // 修改：確認時間延長至 1.5 秒
+        let currentHoverOption = null;
+        
+        let cursorX = 50;
+        let cursorY = 50;
+
+        let hands;
+        let cameraUtils;
+        let isHandDetected = false;
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x404040);
+            scene.fog = new THREE.Fog(0x404040, 200, 600);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 1000);
+            camera.position.set(0, 200, 350); 
+            camera.lookAt(0, 0, -50); 
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true; 
+            document.getElementById('game-container').appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(100, 300, 100);
+            dirLight.castShadow = true;
+            dirLight.shadow.camera.left = -200;
+            dirLight.shadow.camera.right = 200;
+            dirLight.shadow.camera.top = 200;
+            dirLight.shadow.camera.bottom = -200;
+            scene.add(dirLight);
+
+            createTable();
+            createPaddles();
+            createBall();
+            createAudience();
+            createFloor();
+
+            window.addEventListener('resize', onWindowResize, false);
+            // 修改：避免事件重複綁定，使用 onclick
+            document.getElementById('start-btn').onclick = startCameraAndGame;
+
+            animate();
+        }
+
+        function showQuiz(isRescue = false) {
+            isQuizActive = true;
+            isGameRunning = false; 
+            isPinchTriggered = false;
+            pinchDuration = 0;
+            isRescueQuiz = isRescue;
+
+            const modal = document.getElementById('quiz-modal');
+            const qEl = document.getElementById('quiz-question');
+            const optEl = document.getElementById('quiz-options');
+            const titleEl = document.querySelector('.quiz-title');
+            
+            if (isRescue) {
+                titleEl.innerText = "答題救球！ (不儲能)";
+                titleEl.style.color = "#ff4444";
+            } else {
+                titleEl.innerText = "國家安全知識挑戰";
+                titleEl.style.color = "#00d2ff";
+            }
+            
+            const qIndex = Math.floor(Math.random() * quizQuestions.length);
+            const question = quizQuestions[qIndex];
+            
+            qEl.innerText = question.q;
+            optEl.innerHTML = '';
+            
+            question.options.forEach((opt, idx) => {
+                const div = document.createElement('div');
+                div.className = 'quiz-option';
+                
+                const progress = document.createElement('div');
+                progress.className = 'confirm-progress';
+                div.appendChild(progress);
+                
+                const text = document.createElement('span');
+                text.innerText = opt;
+                text.style.position = 'relative';
+                text.style.zIndex = '1';
+                div.appendChild(text);
+
+                div.dataset.index = idx; 
+                div.dataset.correct = (idx === question.ans); 
+                div.onclick = () => handleAnswer(idx === question.ans); 
+                optEl.appendChild(div);
+            });
+            
+            modal.style.display = 'flex'; 
+        }
+
+        function updateQuizInteraction() {
+            if (!isQuizActive) return;
+
+            const cursor = document.getElementById('hand-tracker');
+            const cursorRect = cursor.getBoundingClientRect();
+            const cursorX = cursorRect.left + cursorRect.width / 2;
+            const cursorY = cursorRect.top + cursorRect.height / 2;
+
+            const options = document.querySelectorAll('.quiz-option');
+            let hovered = null;
+
+            options.forEach(opt => {
+                const rect = opt.getBoundingClientRect();
+                const progress = opt.querySelector('.confirm-progress');
+                
+                if (cursorX >= rect.left && cursorX <= rect.right &&
+                    cursorY >= rect.top && cursorY <= rect.bottom) {
+                    opt.classList.add('hover');
+                    hovered = opt;
+                } else {
+                    opt.classList.remove('hover');
+                    opt.classList.remove('confirming');
+                    if(progress) progress.style.width = '0%';
+                }
+            });
+
+            currentHoverOption = hovered;
+
+            if (isPinching && !isPinchTriggered && currentHoverOption) {
+                pinchDuration += 0.016; 
+                
+                currentHoverOption.classList.add('confirming');
+                const progress = currentHoverOption.querySelector('.confirm-progress');
+                
+                const percent = Math.min((pinchDuration / PINCH_CONFIRM_TIME) * 100, 100);
+                if(progress) progress.style.width = `${percent}%`;
+
+                if (pinchDuration >= PINCH_CONFIRM_TIME) {
+                    isPinchTriggered = true; 
+                    currentHoverOption.classList.add('selected');
+                    const isCorrect = currentHoverOption.dataset.correct === 'true';
+                    setTimeout(() => handleAnswer(isCorrect), 200);
+                }
+            } else {
+                pinchDuration = 0;
+                if(currentHoverOption) {
+                    currentHoverOption.classList.remove('confirming');
+                    const progress = currentHoverOption.querySelector('.confirm-progress');
+                    if(progress) progress.style.width = '0%';
+                }
+                if(!isPinching) isPinchTriggered = false;
+            }
+        }
+
+        function handleAnswer(isCorrect) {
+            const modal = document.getElementById('quiz-modal');
+            modal.style.display = 'none';
+            isQuizActive = false;
+            
+            // 答題結束後恢復遊戲
+            isGameRunning = true; 
+            
+            const statusEl = document.getElementById('status-msg');
+
+            if (isRescueQuiz) {
+                if (isCorrect) {
+                    statusEl.innerText = "成功救球！";
+                    statusEl.style.opacity = 1;
+                    statusEl.style.color = "#4ade80";
+                    setTimeout(() => { if(!isServing) statusEl.style.opacity = 0; }, 1000);
+                    
+                    rescueBall();
+                } else {
+                    statusEl.innerText = "救球失敗...";
+                    statusEl.style.opacity = 1;
+                    statusEl.style.color = "#ff4444";
+                    setTimeout(() => { if(!isServing) statusEl.style.opacity = 0; }, 1000);
+                    
+                    cpuScore++;
+                    checkWinCondition();
+                }
+                isRescueQuiz = false;
+            } else {
+                if (isCorrect) {
+                    powerLevel++;
+                    updatePowerUI();
+                    statusEl.innerText = "答對了！能量充填！";
+                    statusEl.style.opacity = 1;
+                    statusEl.style.color = "#00ff00";
+                    
+                    if (powerLevel >= 3) {
+                        isSuperShotReady = true;
+                        statusEl.innerText = "必殺技就緒！！！\n下次擊球自動發動";
+                        statusEl.style.color = "#ffff00";
+                        statusEl.style.textShadow = "0 0 20px red";
+                    }
+                    setTimeout(() => { if(!isServing) statusEl.style.opacity = 0; }, 1500);
+                } else {
+                    statusEl.innerText = "答錯了...繼續加油";
+                    statusEl.style.opacity = 1;
+                    statusEl.style.color = "#ff4444";
+                    setTimeout(() => { if(!isServing) statusEl.style.opacity = 0; }, 1000);
+                }
+            }
+        }
+
+        function rescueBall() {
+            // 給球一個較高的拋物線，確保過網
+            ball.position.set(0, 25, 55); 
+            ballVelocity.set(
+                (Math.random() - 0.5) * 2, 
+                3.5, 
+                -INITIAL_SPEED_Z * 0.85 
+            );
+            ball.visible = true;
+            isGameRunning = true;
+            cpuWillMiss = false;
+        }
+
+        function checkWinCondition() {
+            if (playerScore >= WINNING_SCORE || cpuScore >= WINNING_SCORE) {
+                endGame(playerScore >= WINNING_SCORE);
+            } else {
+                resetBall(1); 
+            }
+            updateScore();
+        }
+
+        function updatePowerUI() {
+            for (let i = 1; i <= 3; i++) {
+                const slot = document.getElementById(`slot-${i}`);
+                if (i <= powerLevel) {
+                    slot.classList.add('filled');
+                } else {
+                    slot.classList.remove('filled');
+                }
+            }
+        }
+
+        function triggerSuperShotSequence() {
+            isSuperShotAnimating = true; 
+            isSuperShotReady = false;
+            powerLevel = 0;
+            updatePowerUI();
+
+            const overlay = document.getElementById('super-shot-overlay');
+            overlay.style.display = 'flex';
+            
+            setTimeout(() => {
+                overlay.style.display = 'none';
+                isSuperShotAnimating = false;
+                applySuperShotPhysics();
+            }, 1000);
+        }
+
+        function applySuperShotPhysics() {
+            ball.material.color.setHex(0xffff00);
+            ball.material.emissive.setHex(0xff0000);
+            ball.material.emissiveIntensity = 1.0;
+            
+            cpuWillMiss = true;
+            isSuperShotActive = true; 
+            
+            ballVelocity.z *= 2.2; 
+            ballVelocity.y = 1.2; 
+        }
+
+        function spawnRocketParticles() {
+            if (!isSuperShotActive || isGameRunning === false) return;
+            for(let i=0; i<3; i++) {
+                const geo = new THREE.TetrahedronGeometry(1.5 + Math.random(), 0);
+                const color = Math.random() > 0.5 ? 0xff4500 : 0xffff00; 
+                const mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.8 });
+                const p = new THREE.Mesh(geo, mat);
+                p.position.copy(ball.position);
+                p.position.x += (Math.random() - 0.5) * 2;
+                p.position.y += (Math.random() - 0.5) * 2;
+                p.position.z += (Math.random() - 0.5) * 2;
+                p.userData = {
+                    life: 1.0,
+                    velocity: new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, (ballVelocity.z > 0 ? -1 : 1) * 2)
+                };
+                scene.add(p);
+                particles.push(p);
+            }
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.position.add(p.userData.velocity);
+                p.rotation.x += 0.1;
+                p.rotation.z += 0.1;
+                p.userData.life -= 0.05;
+                p.scale.setScalar(p.userData.life);
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function endGame(playerWonMatch) {
+            isGameRunning = false;
+            
+            const msgBox = document.getElementById('message-box');
+            const title = document.getElementById('msg-title');
+            const content = document.getElementById('msg-content');
+            const btn = document.getElementById('start-btn');
+            
+            msgBox.style.display = 'block';
+            title.innerText = playerWonMatch ? "恭喜獲得勝利！" : "再接再厲";
+            title.style.color = playerWonMatch ? "#4ade80" : "#ff4444";
+            
+            content.innerHTML = `最終比分: <strong>${playerScore} - ${cpuScore}</strong><br>要再挑戰一次嗎？`;
+            
+            btn.innerText = "重新開始";
+            btn.disabled = false; 
+            // 修正：重新綁定正確的啟動邏輯
+            btn.onclick = () => {
+                msgBox.style.display = 'none';
+                startGameLogic(); 
+            };
+        }
+
+        function setupMediaPipe() {
+            const videoElement = document.getElementById('input-video');
+            hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+            hands.setOptions({maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5});
+            hands.onResults(onHandResults);
+            cameraUtils = new Camera(videoElement, {onFrame: async () => { await hands.send({image: videoElement}); }, width: 640, height: 480});
+        }
+
+        function onHandResults(results) {
+            const loadingEl = document.getElementById('camera-loading');
+            if (loadingEl) loadingEl.style.display = 'none';
+
+            const tracker = document.getElementById('hand-tracker');
+            const statusDiv = document.getElementById('tracking-status');
+            
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                isHandDetected = true;
+                if (statusDiv) statusDiv.innerHTML = "<span class='status-ok'>● 偵測到手部</span>";
+                
+                if (waitForHandToStart) {
+                    waitForHandToStart = false; 
+                    setTimeout(() => { resetBall(1); }, 1000);
+                    const statusEl = document.getElementById('status-msg');
+                    statusEl.innerText = "偵測成功！\n1秒後開始熱身！";
+                }
+
+                const landmarks = results.multiHandLandmarks[0];
+                const indexTip = landmarks[8];
+                const thumbTip = landmarks[4];
+
+                const distance = Math.sqrt(Math.pow(indexTip.x - thumbTip.x, 2) + Math.pow(indexTip.y - thumbTip.y, 2));
+                const PINCH_THRESHOLD = 0.05; 
+                isPinching = distance < PINCH_THRESHOLD;
+
+                if (tracker) {
+                    tracker.style.display = 'block';
+                    if (isPinching) {
+                        tracker.style.backgroundColor = 'red';
+                        tracker.style.transform = 'translate(-50%, -50%) scale(1.2)';
+                    } else {
+                        tracker.style.backgroundColor = 'rgba(255, 255, 0, 0.8)';
+                        tracker.style.transform = 'translate(-50%, -50%) scale(1)';
+                    }
+                }
+
+                if (isQuizActive) {
+                    cursorX = (1 - indexTip.x) * 100;
+                    cursorY = indexTip.y * 100;
+                    if (tracker) {
+                        tracker.style.left = `${cursorX}%`;
+                        tracker.style.top = `${cursorY}%`;
+                    }
+                } else {
+                    let deltaX = (0.5 - indexTip.x); 
+                    const sensitivity = 3.5; 
+                    const rangeScale = 150; 
+                    let rawTargetX = deltaX * sensitivity * rangeScale;
+                    const limitX = TABLE_WIDTH / 2 + 20; 
+                    targetPaddleX = THREE.MathUtils.clamp(rawTargetX, -limitX, limitX);
+
+                    let deltaY = (0.5 - indexTip.y);
+                    const vSensitivity = 3.0;
+                    const vRangeScale = 60;
+                    const baseHeight = 15; 
+                    let rawTargetY = baseHeight + deltaY * vSensitivity * vRangeScale;
+                    targetPaddleY = THREE.MathUtils.clamp(rawTargetY, 8, 45);
+
+                    if (tracker) {
+                        const screenPercentX = 50 + (targetPaddleX / limitX) * 40;
+                        const screenPercentY = 20 + ((targetPaddleY - 8) / (45 - 8)) * 60;
+                        tracker.style.left = `${screenPercentX}%`;
+                        tracker.style.bottom = `${screenPercentY}%`;
+                        tracker.style.top = 'auto'; 
+                    }
+                }
+
+                if (playerPaddle) {
+                    playerPaddle.material.color.setHex(isPinching ? 0xffff00 : 0xff4444);
+                }
+
+            } else {
+                isHandDetected = false;
+                if (tracker) tracker.style.display = 'none';
+                if (statusDiv) statusDiv.innerHTML = "<span class='status-err'>○ 請舉手...</span>";
+            }
+        }
+
+        async function startCameraAndGame() {
+            const btn = document.getElementById('start-btn');
+            const loadingText = document.getElementById('loading-text');
+            const statusDiv = document.getElementById('tracking-status');
+            
+            btn.disabled = true;
+            btn.innerText = "啟動相機中...";
+            loadingText.style.display = 'block';
+            statusDiv.innerText = "正在啟動相機...";
+
+            try {
+                setupMediaPipe();
+                await cameraUtils.start();
+                
+                document.getElementById('message-box').style.display = 'none';
+                startGameLogic();
+                
+            } catch (error) {
+                console.error(error);
+                alert("無法啟動相機");
+                statusDiv.innerText = "相機啟動失敗";
+            }
+        }
+
+        function createFloor() {
+            const geometry = new THREE.PlaneGeometry(1000, 1000);
+            const material = new THREE.MeshPhongMaterial({ color: 0x5c4033 });
+            const floor = new THREE.Mesh(geometry, material);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -TABLE_HEIGHT; 
+            floor.receiveShadow = true;
+            scene.add(floor);
+        }
+
+        function createTable() {
+            const geometry = new THREE.BoxGeometry(TABLE_WIDTH, 4, TABLE_LENGTH);
+            const material = new THREE.MeshPhongMaterial({ color: 0x1e3a8a, shininess: 30 });
+            table = new THREE.Mesh(geometry, material);
+            table.position.y = 0;
+            table.receiveShadow = true;
+            table.castShadow = true;
+            scene.add(table);
+
+            const lineGeo = new THREE.PlaneGeometry(2, TABLE_LENGTH);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const centerLine = new THREE.Mesh(lineGeo, lineMat);
+            centerLine.rotation.x = -Math.PI / 2;
+            centerLine.position.y = 2.1; 
+            scene.add(centerLine);
+
+            const legGeo = new THREE.CylinderGeometry(2, 2, TABLE_HEIGHT, 16);
+            const legMat = new THREE.MeshPhongMaterial({ color: 0x222222 });
+            const positions = [[-TABLE_WIDTH/2 + 10, -TABLE_HEIGHT/2, -TABLE_LENGTH/2 + 10], [TABLE_WIDTH/2 - 10, -TABLE_HEIGHT/2, -TABLE_LENGTH/2 + 10], [-TABLE_WIDTH/2 + 10, -TABLE_HEIGHT/2, TABLE_LENGTH/2 - 10], [TABLE_WIDTH/2 - 10, -TABLE_HEIGHT/2, TABLE_LENGTH/2 - 10]];
+            positions.forEach(pos => { const leg = new THREE.Mesh(legGeo, legMat); leg.position.set(...pos); leg.castShadow = true; scene.add(leg); });
+
+            const netGeo = new THREE.PlaneGeometry(TABLE_WIDTH + 10, 15);
+            const netMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+            net = new THREE.Mesh(netGeo, netMat);
+            net.position.y = 7.5;
+            scene.add(net);
+            
+            const postGeo = new THREE.CylinderGeometry(1, 1, 15);
+            const postMat = new THREE.MeshBasicMaterial({ color: 0x444444 });
+            const postL = new THREE.Mesh(postGeo, postMat);
+            const postR = new THREE.Mesh(postGeo, postMat);
+            postL.position.set(-(TABLE_WIDTH/2 + 5), 7.5, 0);
+            postR.position.set((TABLE_WIDTH/2 + 5), 7.5, 0);
+            scene.add(postL);
+            scene.add(postR);
+        }
+
+        function createPaddles() {
+            const paddleGeo = new THREE.CylinderGeometry(11, 11, 2, 32);
+            const paddleMatPlayer = new THREE.MeshPhongMaterial({ color: 0xff4444 }); 
+            const paddleMatCpu = new THREE.MeshPhongMaterial({ color: 0xffaa00 }); 
+
+            playerPaddle = new THREE.Mesh(paddleGeo, paddleMatPlayer);
+            playerPaddle.rotation.x = Math.PI / 2; 
+            playerPaddle.position.set(0, 10, TABLE_LENGTH/2 + 10);
+            playerPaddle.castShadow = true;
+            scene.add(playerPaddle);
+
+            cpuPaddle = new THREE.Mesh(paddleGeo, paddleMatCpu);
+            cpuPaddle.rotation.x = Math.PI / 2;
+            cpuPaddle.position.set(0, 10, -TABLE_LENGTH/2 - 10);
+            cpuPaddle.castShadow = true;
+            scene.add(cpuPaddle);
+        }
+
+        function createBall() {
+            const ballGeo = new THREE.SphereGeometry(2, 32, 32);
+            const ballMat = new THREE.MeshPhongMaterial({ color: 0xffffff });
+            ball = new THREE.Mesh(ballGeo, ballMat);
+            ball.castShadow = true;
+            ball.visible = false;
+            scene.add(ball);
+        }
+
+        function createAudience() {
+            const colors = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff, 0x00ffff];
+            const headGeo = new THREE.SphereGeometry(4, 8, 8);
+            const bodyGeo = new THREE.CylinderGeometry(4, 5, 10, 8);
+            const sideOffset = TABLE_WIDTH / 2 + 60;
+            const rows = 3; const cols = 10; const spacing = 20;
+
+            for (let side = -1; side <= 1; side += 2) { 
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const person = new THREE.Group();
+                        const head = new THREE.Mesh(headGeo, new THREE.MeshLambertMaterial({color: 0xffccaa})); 
+                        head.position.y = 10;
+                        const body = new THREE.Mesh(bodyGeo, new THREE.MeshLambertMaterial({ color: colors[Math.floor(Math.random() * colors.length)] }));
+                        body.position.y = 0;
+                        person.add(head); person.add(body);
+                        person.position.set(side * (sideOffset + r * 15), -TABLE_HEIGHT/2 + (r * 10) + 10, (c - cols/2) * spacing);
+                        person.rotation.y = (side === -1 ? Math.PI/2 : -Math.PI/2) + (Math.random() - 0.5) * 0.5;
+                        scene.add(person);
+                        audience.push({ mesh: person, baseY: person.position.y, jumpOffset: Math.random() * Math.PI, isCheering: false });
+                    }
+                }
+            }
+        }
+
+        function resetBall(direction) {
+            ball.visible = true;
+            ball.material.color.setHex(0xffffff);
+            ball.material.emissive.setHex(0x000000);
+            isSuperShotActive = false; 
+            
+            ball.position.set(0, 20, 0); 
+            ballVelocity.set(0, 0, 0);
+            
+            isServing = true;
+            rallyCount = 0; 
+            cpuWillMiss = false; 
+            
+            const statusEl = document.getElementById('status-msg');
+            statusEl.style.opacity = 1;
+            statusEl.style.color = "#ffff00";
+            statusEl.style.textShadow = "none";
+            
+            const modeIndicator = document.getElementById('mode-indicator');
+            if (warmUpCount > 0) {
+                statusEl.innerText = `熱身局 (${warmUpCount}/3)\n準備...`;
+                modeIndicator.innerText = `熱身模式: 剩餘 ${warmUpCount} 局`;
+                modeIndicator.style.color = "#00d2ff";
+            } else {
+                statusEl.innerText = "正式比賽\n準備...";
+                modeIndicator.innerText = `1戰定勝負 (先得5分)`;
+                modeIndicator.style.color = "#ff4444";
+            }
+            
+            setTimeout(() => {
+                if (!isGameRunning) return;
+                statusEl.innerText = "開始！";
+                setTimeout(() => { statusEl.style.opacity = 0; }, 500);
+                isServing = false;
+                const dirZ = direction === 1 ? -1 : 1;
+                ballVelocity.set((Math.random() - 0.5) * 1, 0, dirZ * INITIAL_SPEED_Z);
+            }, 1000); 
+        }
+
+        function startGameLogic() {
+            playerScore = 0; cpuScore = 0;
+            powerLevel = 0;
+            
+            warmUpCount = 3; 
+            waitForHandToStart = true; 
+            
+            updatePowerUI();
+            updateScore();
+            isGameRunning = true;
+            
+            const statusEl = document.getElementById('status-msg');
+            statusEl.innerText = "請舉起手掌\n準備開始熱身";
+            statusEl.style.opacity = 1;
+            statusEl.style.color = "#00d2ff";
+        }
+
+        function updateScore() {
+            document.getElementById('player-score').innerText = playerScore;
+            document.getElementById('cpu-score').innerText = cpuScore;
+            cheerAudience();
+        }
+
+        function cheerAudience() {
+            audience.forEach(a => {
+                a.isCheering = true;
+                setTimeout(() => { a.isCheering = false; }, 1000);
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function handleNetCollision(fromPlayer) {
+            let winner = 0; 
+            if (fromPlayer) {
+                // Player hits into net -> CPU point OR Rescue
+                if (warmUpCount <= 0) {
+                    showQuiz(true); // Rescue mode
+                    return;
+                }
+                // Warm up
+                warmUpCount--;
+                resetBall(-1);
+                winner = -1;
+            } else {
+                // CPU hits into net -> Player point
+                if (warmUpCount <= 0) playerScore++;
+                winner = 1;
+                if (warmUpCount > 0) {
+                    warmUpCount--;
+                    resetBall(1);
+                } else {
+                    checkWinCondition();
+                }
+            }
+            updateScore();
+        }
+
+        function checkWinCondition() {
+            if (playerScore >= WINNING_SCORE || cpuScore >= WINNING_SCORE) {
+                endGame(playerScore >= WINNING_SCORE);
+            } else {
+                resetBall(1); 
+            }
+            updateScore();
+        }
+
+        function updatePhysics() {
+            playerPaddle.position.x += (targetPaddleX - playerPaddle.position.x) * 0.4;
+            playerPaddle.position.y += (targetPaddleY - playerPaddle.position.y) * 0.4;
+
+            if (!isGameRunning || isServing || isQuizActive || isSuperShotAnimating) return; 
+
+            ball.position.add(ballVelocity);
+            ballVelocity.y -= GRAVITY;
+            
+            spawnRocketParticles();
+
+            // Net Collision Check (Simple)
+            if (Math.abs(ball.position.z) < 2 && ball.position.y < 15) {
+                const fromPlayer = ballVelocity.z > 0;
+                ballVelocity.set(0, -2, 0); 
+                if (isGameRunning && !isServing) {
+                    isGameRunning = false; 
+                    setTimeout(() => {
+                        isGameRunning = true; 
+                        handleNetCollision(fromPlayer);
+                    }, 500);
+                    return;
+                }
+            }
+
+            const onTableX = Math.abs(ball.position.x) < TABLE_WIDTH / 2;
+            const onTableZ = Math.abs(ball.position.z) < TABLE_LENGTH / 2;
+            
+            if (ball.position.y <= 2 + 1 && ballVelocity.y < 0) { 
+                if (onTableX && onTableZ) {
+                    ball.position.y = 3; 
+                    ballVelocity.y = -ballVelocity.y * BOUNCE_FACTOR;
+                    if(Math.abs(ballVelocity.z) < 12) ballVelocity.z *= 1.01; 
+                } else if (ball.position.y < -50) {
+                    let winner = 0; 
+                    if (ball.position.z > 0) {
+                        // Falls on player side = CPU shot good / Player missed
+                        if (warmUpCount <= 0) {
+                            showQuiz(true); // Rescue
+                            return;
+                        }
+                        if (warmUpCount > 0) warmUpCount--;
+                        resetBall(-1);
+                    } else {
+                        // Falls on CPU side = Player shot good
+                        if (warmUpCount <= 0) playerScore++;
+                        winner = 1;
+                        if (warmUpCount > 0) {
+                            warmUpCount--;
+                            resetBall(1);
+                        } else {
+                            checkWinCondition();
+                        }
+                    }
+                    updateScore();
+                }
+            }
+
+            const timeToCross = TABLE_LENGTH / Math.abs(ballVelocity.z || 0.1); 
+            const safeX = 65; 
+            const maxRightVx = (safeX - ball.position.x) / timeToCross;
+            const maxLeftVx = (-safeX - ball.position.x) / timeToCross;
+
+            // 玩家擊球
+            if (ballVelocity.z > 0 && ball.position.z > playerPaddle.position.z - 15 && ball.position.z < playerPaddle.position.z + 15) {
+                const paddleHeight = playerPaddle.position.y;
+                if (Math.abs(ball.position.x - playerPaddle.position.x) < 30 && 
+                    ball.position.y < paddleHeight + 20 && 
+                    ball.position.y > paddleHeight - 20) {
+                    
+                    rallyCount++;
+                    if (warmUpCount <= 0 && rallyCount === 2) showQuiz();
+
+                    ballVelocity.z *= -1; 
+                    cpuWillMiss = false; 
+
+                    let baseLift = 2.2; 
+                    let speedModifier = 0.85; 
+
+                    if (paddleHeight < 15) {
+                        baseLift = 3.2; 
+                        speedModifier = 0.75; 
+                    } else if (paddleHeight > 25) {
+                        baseLift = 0.5;
+                        speedModifier = 0.95; 
+                    }
+                    
+                    ballVelocity.y = Math.min(Math.abs(ballVelocity.y) * 0.3 + baseLift, 4.5);
+                    if (ballVelocity.y < 2.2) ballVelocity.y = 2.2;
+
+                    if (!isSuperShotReady && !isPinching) {
+                        ballVelocity.z *= speedModifier; 
+                    }
+
+                    const hitOffset = ball.position.x - playerPaddle.position.x;
+                    if (isPinching) {
+                        let powerVx = hitOffset * 0.3; 
+                        ballVelocity.x = THREE.MathUtils.clamp(powerVx, maxLeftVx, maxRightVx);
+                    } else {
+                        const targetVx = (0 - ball.position.x) / timeToCross;
+                        const manualVx = hitOffset * 0.1;
+                        let safeVx = (targetVx * 0.9) + (manualVx * 0.1); 
+                        ballVelocity.x = THREE.MathUtils.clamp(safeVx, maxLeftVx, maxRightVx);
+                    }
+                    
+                    if (isSuperShotReady && rallyCount !== 2) triggerSuperShotSequence();
+                }
+            }
+
+            // 電腦擊球
+            if (ballVelocity.z < 0 && ball.position.z < cpuPaddle.position.z + 10 && ball.position.z > cpuPaddle.position.z - 10) {
+                const cpuPaddleHeight = cpuPaddle.position.y;
+                if (Math.abs(ball.position.x - cpuPaddle.position.x) < 22 && 
+                    ball.position.y < cpuPaddleHeight + 15 && 
+                    ball.position.y > cpuPaddleHeight - 15) {
+                    
+                    if (cpuWillMiss) {
+                        // miss
+                    } else {
+                        ballVelocity.z *= -1;
+                        ballVelocity.y = 3.5 + Math.random() * 1.0; 
+                        
+                        ball.material.color.setHex(0xffffff);
+                        ball.material.emissive.setHex(0x000000);
+                        isSuperShotActive = false; 
+                        
+                        const hitOffset = ball.position.x - cpuPaddle.position.x;
+                        const cpuSafeX = safeX * 0.6;
+                        const cpuMaxRight = (cpuSafeX - ball.position.x) / timeToCross;
+                        const cpuMaxLeft = (-cpuSafeX - ball.position.x) / timeToCross;
+                        let rawVx = hitOffset * 0.2;
+                        ballVelocity.x = THREE.MathUtils.clamp(rawVx, cpuMaxLeft, cpuMaxRight);
+                    }
+                }
+            }
+        }
+
+        function updateAI() {
+            if (!isGameRunning || isServing || isQuizActive) return;
+
+            let predictedOut = false;
+            if (ballVelocity.z < 0) {
+                const timeToCPUTableEnd = (-TABLE_LENGTH/2 - ball.position.z) / ballVelocity.z;
+                const predictedX = ball.position.x + ballVelocity.x * timeToCPUTableEnd;
+                if (Math.abs(predictedX) > TABLE_WIDTH / 2 + 10) predictedOut = true;
+            }
+
+            let targetX = ball.position.x;
+            if (ballVelocity.z < 0 && cpuWillMiss) targetX = ball.position.x + 100;
+            else if (predictedOut) targetX = 0; 
+
+            cpuPaddle.position.x += (targetX - cpuPaddle.position.x) * 0.12;
+            
+            let targetY = ball.position.y;
+            targetY = THREE.MathUtils.clamp(targetY, 8, 45);
+            cpuPaddle.position.y += (targetY - cpuPaddle.position.y) * 0.1;
+            
+            const limit = TABLE_WIDTH / 2;
+            cpuPaddle.position.x = THREE.MathUtils.clamp(cpuPaddle.position.x, -limit, limit);
+        }
+
+        function animateAudience(time) {
+            audience.forEach(a => {
+                if (a.isCheering) {
+                    a.mesh.position.y = a.baseY + Math.abs(Math.sin(time * 0.01 + a.jumpOffset)) * 15;
+                } else {
+                    a.mesh.position.y = a.baseY + Math.sin(time * 0.002 + a.jumpOffset) * 2;
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            updatePhysics();
+            updateParticles();
+            updateAI();
+            updateQuizInteraction(); 
+            animateAudience(Date.now());
+            renderer.render(scene, camera);
+        }
+
+        init();
+
+    </script>
+</body>
+</html>
